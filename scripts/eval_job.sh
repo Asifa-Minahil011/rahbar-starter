@@ -17,4 +17,10 @@ mkdir -p "$RESULTS_DIR"
 # shellcheck disable=SC2086
 python eval/ragops_suite.py --api "${API_URL:?set API_URL}" --out-dir "$RESULTS_DIR" --tag "$TAG" ${EXTRA_ARGS:-} || exit 2
 CAND=$(ls -t "$RESULTS_DIR"/suite-*-"$TAG".json 2>/dev/null | head -1)
-python eval/gate.py --candidate "$CAND" --baseline "${GATE_BASELINE:-$RESULTS_DIR/baseline.json}" --config "${GATE_CONFIG:-eval/gate.yaml}"
+BASE="${GATE_BASELINE:-$RESULTS_DIR/baseline.json}"
+# First run of a fresh volume: this result becomes the baseline the next candidates are held to.
+if [ "$TAG" = "baseline" ] && [ ! -f "$BASE" ]; then
+  cp "$CAND" "$BASE" && echo "baseline created: $BASE (from $CAND)" && exit 0
+  exit 2
+fi
+python eval/gate.py --candidate "$CAND" --baseline "$BASE" --config "${GATE_CONFIG:-eval/gate.yaml}"

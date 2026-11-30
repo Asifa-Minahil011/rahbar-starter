@@ -85,3 +85,7 @@ suite-fast: ## Part B without the LLM (module + component levels only): minutes,
 
 golden-check: ## check eval/golden.jsonl against the Assignment 3 rules
 	$(PY) scripts/golden_check.py
+
+eval-image: ## build the evaluation Job image and load it into minikube
+	docker build -t rahbar-eval:$(TAG) -f eval/Dockerfile .
+	minikube image load rahbar-eval:$(TAG)

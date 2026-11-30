@@ -1,0 +1,51 @@
+# Gate thresholds as a ConfigMap (Part C2, F2): edit this, run the eval Job again, and the verdict
+# changes without rebuilding any image. Same rules as eval/gate.yaml; the end-to-end rules are
+# `optional` because the in-cluster Job runs the retrieval levels only (an answer takes 1-2 minutes
+# on CPU; the full end-to-end run is done from the laptop, see the report).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gate-config
+  namespace: rahbar
+data:
+  gate.yaml: |
+    rules:
+      - id: recall5-drop
+        metric: recall_at_5
+        check: max_drop_vs_baseline
+        value: 0.02
+        why: "Assignment: recall@5 may not fall more than 2 points."
+      - id: mrr-drop
+        metric: mrr
+        check: max_drop_vs_baseline
+        value: 0.05
+        why: "The first correct chunk must not move down the ranking by much."
+      - id: faithfulness-floor
+        metric: faithfulness
+        check: min
+        value: 0.60
+        optional: true
+        why: "Baseline lexical faithfulness 0.9021; the floor is far below it because few answers and a CPU model are noisy."
+      - id: p95-latency
+        metric: latency_p95_ms
+        check: max
+        value: 240000
+        optional: true
+        why: "Baseline p95 160481 ms; 240000 ms is 1.5x the baseline."
+      - id: abstention-not-lower
+        metric: abstention_correctness
+        check: not_below_baseline
+        optional: true
+        why: "A change must never make the system answer a question the corpus does not cover."
+---
+# The suite writes its result files here, so they outlive the Job pod (F).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eval-results
+  namespace: rahbar
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 500Mi

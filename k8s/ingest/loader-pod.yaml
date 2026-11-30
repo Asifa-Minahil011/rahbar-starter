@@ -1,0 +1,30 @@
+# A throwaway pod that mounts the data-lake volume so documents can be copied onto it
+# (the volume survives pod restarts; this pod does not need to). Delete it when done.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: loader
+  namespace: rahbar
+  labels:
+    app: loader
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+  containers:
+  - name: loader
+    image: busybox:1.36
+    command: ["sh", "-c", "mkdir -p /data/corpus /data/data && sleep 3600"]
+    volumeMounts:
+    - name: datalake
+      mountPath: /data
+    resources:
+      requests: {cpu: "10m", memory: "16Mi"}
+      limits: {cpu: "100m", memory: "64Mi"}
+  volumes:
+  - name: datalake
+    persistentVolumeClaim:
+      claimName: datalake

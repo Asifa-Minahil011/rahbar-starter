@@ -1,0 +1,69 @@
+# One ingestion run with verification, as a Job (Part A, F). `kubectl create -f` gives each run a
+# new name. The pipeline verifies every new or changed document, quarantines the ones that fail,
+# and updates the index incrementally: an unchanged corpus embeds 0 chunks.
+#   /corpus  documents (read-only)            <- PVC datalake, subPath corpus
+#   /data    reports, quarantine (writable)   <- PVC datalake, subPath data
+# The label app=indexer is what the NetworkPolicies use to let this pod reach Chroma and the model host.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: ingest-
+  namespace: rahbar
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: indexer
+    spec:
+      serviceAccountName: indexer
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+      - name: indexer
+        image: rahbar-indexer:dev
+        imagePullPolicy: IfNotPresent
+        args: ["python", "-m", "pipeline.run"]
+        envFrom:
+        - configMapRef:
+            name: rahbar-config
+        env:
+        - name: DATA_DIR
+          value: /data
+        - name: REPORT_DIR
+          value: /data/reports
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+              - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: datalake
+          mountPath: /corpus
+          subPath: corpus
+          readOnly: true
+        - name: datalake
+          mountPath: /data
+          subPath: data
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "512Mi"
+          limits:
+            cpu: "1"
+            memory: "2Gi"
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: datalake
+        persistentVolumeClaim:
+          claimName: datalake
